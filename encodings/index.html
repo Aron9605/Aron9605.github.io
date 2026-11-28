@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Qubit Data Encodings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one centred column. A 16:9 animated stage is the hero; caption and transport sit under it; sources close the page.
+   Colour roles: amber family = classical data, teal = quantum state, violet = trainable, magenta/blue = signal/background. */
+:root {
+  --bg: #F3F5F8; --panel: #FFFFFF; --ink: #152030; --muted: #5A687A; --rule: #D3DAE4; --grid: #E7ECF2;
+  --feat: #D4861A; --f2: #C2552F; --f3: #7F8A16;
+  --q: #16808F; --train: #6A4FCB; --sig: #C23B6A; --bkg: #2F6DB5;
+  --display: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0F151D; --panel: #151E29; --ink: #E4EAF2; --muted: #94A2B4; --rule: #2B3747; --grid: #1D2733;
+    --feat: #F0A23F; --f2: #EE7A52; --f3: #BFC845;
+    --q: #3DB8C8; --train: #9C88F2; --sig: #EE6E9A; --bkg: #68A2EA;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0F151D; --panel: #151E29; --ink: #E4EAF2; --muted: #94A2B4; --rule: #2B3747; --grid: #1D2733;
+  --feat: #F0A23F; --f2: #EE7A52; --f3: #BFC845;
+  --q: #3DB8C8; --train: #9C88F2; --sig: #EE6E9A; --bkg: #68A2EA;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+.wrap {
+  max-width: 1080px; margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 18px;
+}
+header { display: grid; gap: 6px; }
+.eyebrow { margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 4.4vw, 42px); line-height: 1.08; text-wrap: balance; }
+.lede { margin: 0; max-width: 62ch; color: var(--muted); font-size: 16px; }
+
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--rule); scrollbar-width: thin; }
+.tab {
+  appearance: none; border: 0; background: none; color: var(--muted); cursor: pointer;
+  font-family: var(--mono); font-size: 13px; padding: 10px 12px 9px; white-space: nowrap;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--q); }
+.tab:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--q); outline-offset: 2px; }
+
+.stage { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+.canvas-scroll { overflow-x: auto; }
+canvas { display: block; width: 100%; min-width: 640px; aspect-ratio: 16 / 9; }
+
+.under { display: grid; gap: 12px; padding: 14px 18px 16px; border-top: 1px solid var(--rule); }
+.caption { margin: 0; font-size: 18px; line-height: 1.4; min-height: 2.8em; max-width: 70ch; text-wrap: pretty; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.btn {
+  appearance: none; cursor: pointer; font-family: var(--mono); font-size: 13px;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dots { display: flex; gap: 6px; margin-left: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); border: 0; padding: 0; cursor: pointer; }
+.dot[aria-current="true"] { background: var(--q); }
+.pos { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+.ctl { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.ctl input[type="range"] { width: 180px; accent-color: var(--q); }
+.ctl output { color: var(--ink); min-width: 4.5ch; font-variant-numeric: tabular-nums; }
+
+.notes { display: grid; gap: 6px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+.notes p { margin: 0; }
+.notes b { color: var(--ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+@media (max-width: 560px) { .caption { font-size: 16px; } .pos { margin-left: 0; width: 100%; } }
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">PQC-HEP · 12 features · 4–10 qubits</p>
+    <h1>Qubit Data Encodings</h1>
+    <p class="lede">How one collision event becomes a quantum state, and why that first step decides what a quantum classifier can ever learn.</p>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Scenes" id="tabs"></nav>
+
+  <section class="stage" aria-label="Animation">
+    <div class="canvas-scroll"><canvas id="cv" role="img" aria-label="Animated diagram of the current scene"></canvas></div>
+    <div class="under">
+      <p class="caption" id="caption" aria-live="polite"></p>
+      <div class="controls" id="controls">
+        <label class="ctl" id="ctl-bw" hidden>bandwidth c <input id="bw" type="range" min="-2" max="0.3" step="0.01" value="-0.8"><output id="bw-out">0.16</output></label>
+        <label class="ctl" id="ctl-nq" hidden>qubits n <input id="nq" type="range" min="2" max="8" step="1" value="4"><output id="nq-out">4</output></label>
+        <label class="ctl" id="ctl-nl" hidden>uploads L <input id="nl" type="range" min="1" max="6" step="1" value="1"><output id="nl-out">1</output></label>
+      </div>
+      <div class="transport">
+        <button class="btn" id="prev" type="button">← Back</button>
+        <button class="btn primary" id="play" type="button">Play tour</button>
+        <button class="btn" id="next" type="button">Next →</button>
+        <div class="dots" id="dots"></div>
+        <span class="pos" id="pos"></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="legend" aria-label="Colour key">
+    <span style="--c: var(--feat)">classical feature</span>
+    <span style="--c: var(--q)">quantum state</span>
+    <span style="--c: var(--train)">trainable</span>
+    <span style="--c: var(--sig)">signal</span>
+    <span style="--c: var(--bkg)">background</span>
+  </div>
+
+  <div class="notes">
+    <p><b>What is computed, not drawn.</b> Arrows, shrinking Bloch vectors, the kernel matrix and histogram, the re-uploading curves and their spectra are all computed live from small statevector simulations in the page. The toy data in the kernel and amplitude scenes are synthetic and shown only to illustrate the mechanism.</p>
+    <p><b>Sources.</b> Fourier view of encodings: Schuld, Sweke &amp; Meyer, PRA 103, 032430 (2021). ZZ feature map: Havlíček et al., Nature 567, 209 (2019). Re-uploading: Pérez-Salinas et al., Quantum 4, 226 (2020). Kernel concentration and bandwidth: Thanasilp et al., Nat. Commun. 15, 5200 (2024); Shaydulin &amp; Wild, PRA 106, 042407 (2022).</p>
+  </div>
+</main>
+
+<script>
+(() => {
+"use strict";
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const W = 960, H = 540, TAU = Math.PI * 2, PI = Math.PI;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- theme ---------- */
+const C = {};
+const RGB = {};
+function readColors() {
+  const s = getComputedStyle(document.documentElement);
+  for (const k of ["bg","panel","ink","muted","rule","grid","feat","f2","f3","q","train","sig","bkg"]) {
+    C[k] = s.getPropertyValue("--" + k).trim();
+    const n = parseInt(C[k].slice(1), 16);
+    RGB[k] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+}
+readColors();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
+new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+const A = (k, a) => `rgba(${RGB[k][0]},${RGB[k][1]},${RGB[k][2]},${a})`;
+const mixRGB = (k1, k2, t) => RGB[k1].map((v, i) => Math.round(v + (RGB[k2][i] - v) * t));
+
+function resize() {
+  const r = cv.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.max(1, Math.round(r.width * dpr));
+  cv.height = Math.max(1, Math.round(r.width * H / W * dpr));
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+new ResizeObserver(resize).observe(cv);
+
+/* ---------- maths helpers ---------- */
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0; while (u === 0) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * r()); }
+
+/* ---------- statevector simulator (qubit k = bit k of the basis index) ---------- */
+function zeros(n) { const N = 1 << n, re = new Float64Array(N), im = new Float64Array(N); re[0] = 1; return { n, re, im }; }
+function apply1(s, k, m) {
+  const N = 1 << s.n, bit = 1 << k;
+  for (let i = 0; i < N; i++) {
+    if (i & bit) continue;
+    const j = i | bit, xr = s.re[i], xi = s.im[i], yr = s.re[j], yi = s.im[j];
+    s.re[i] = m[0]*xr - m[1]*xi + m[2]*yr - m[3]*yi; s.im[i] = m[0]*xi + m[1]*xr + m[2]*yi + m[3]*yr;
+    s.re[j] = m[4]*xr - m[5]*xi + m[6]*yr - m[7]*yi; s.im[j] = m[4]*xi + m[5]*xr + m[6]*yi + m[7]*yr;
+  }
+}
+const RY = t => { const c = Math.cos(t/2), s = Math.sin(t/2); return [c,0,-s,0, s,0,c,0]; };
+const RX = t => { const c = Math.cos(t/2), s = Math.sin(t/2); return [c,0,0,-s, 0,-s,c,0]; };
+const RZ = t => { const c = Math.cos(t/2), s = Math.sin(t/2); return [c,-s,0,0, 0,0,c,s]; };
+const HG = [Math.SQRT1_2,0,Math.SQRT1_2,0, Math.SQRT1_2,0,-Math.SQRT1_2,0];
+function cnot(s, c, t) {
+  const N = 1 << s.n, cb = 1 << c, tb = 1 << t;
+  for (let i = 0; i < N; i++) if ((i & cb) && !(i & tb)) {
+    const j = i | tb; let a = s.re[i]; s.re[i] = s.re[j]; s.re[j] = a; a = s.im[i]; s.im[i] = s.im[j]; s.im[j] = a;
+  }
+}
+function expZ(s, k) { let e = 0; for (let i = 0; i < (1 << s.n); i++) { const p = s.re[i]**2 + s.im[i]**2; e += ((i >> k) & 1) ? -p : p; } return e; }
+function bloch(s, k) {
+  let x = 0, y = 0, z = 0; const bit = 1 << k;
+  for (let i = 0; i < (1 << s.n); i++) {
+    const p = s.re[i]**2 + s.im[i]**2; z += (i & bit) ? -p : p;
+    if (!(i & bit)) { const j = i | bit, ar = s.re[i], ai = s.im[i], br = s.re[j], bi = s.im[j]; x += 2*(ar*br + ai*bi); y += 2*(ar*bi - ai*br); }
+  }
+  return { x, y, z };
+}
+/* ZZ feature map (Havlíček et al.): [U_Φ(x) H^n]^reps |0>, U_Φ = exp(i Σ φ_i Z_i + i Σ φ_ij Z_i Z_j),
+   φ_i = x_i, φ_ij = (π − x_i)(π − x_j). sS and sP scale the single and pair terms (used only to animate them in). */
+function zzState(x, reps = 2, sS = 1, sP = 1) {
+  const n = x.length, N = 1 << n, s = zeros(n), ph = new Float64Array(N);
+  for (let b = 0; b < N; b++) {
+    let p = 0;
+    for (let i = 0; i < n; i++) {
+      const zi = ((b >> i) & 1) ? -1 : 1; p += sS * x[i] * zi;
+      for (let j = i + 1; j < n; j++) { const zj = ((b >> j) & 1) ? -1 : 1; p += sP * (PI - x[i]) * (PI - x[j]) * zi * zj; }
+    }
+    ph[b] = p;
+  }
+  for (let r = 0; r < reps; r++) {
+    for (let k = 0; k < n; k++) apply1(s, k, HG);
+    for (let b = 0; b < N; b++) { const c = Math.cos(ph[b]), sn = Math.sin(ph[b]), re = s.re[b], im = s.im[b]; s.re[b] = re*c - im*sn; s.im[b] = re*sn + im*c; }
+  }
+  return s;
+}
+function overlap2(a, b) { let r = 0, i = 0; for (let k = 0; k < a.re.length; k++) { r += a.re[k]*b.re[k] + a.im[k]*b.im[k]; i += a.re[k]*b.im[k] - a.im[k]*b.re[k]; } return r*r + i*i; }
+
+/* ---------- drawing helpers ---------- */
+const FONT = { body: '"IBM Plex Sans", system-ui, sans-serif', cond: '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, monospace' };
+function txt(s, x, y, o = {}) {
+  ctx.font = `${o.w || 400} ${o.s || 14}px ${FONT[o.f || "mono"]}`;
+  ctx.fillStyle = o.c || C.ink; ctx.textAlign = o.a || "center"; ctx.textBaseline = o.b || "middle";
+  ctx.globalAlpha = o.al ?? 1; ctx.fillText(s, x, y); ctx.globalAlpha = 1;
+}
+function line(x1, y1, x2, y2, c, w = 1.5, dash) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); }
+function arrow(x1, y1, x2, y2, c, w = 2.5, h = 11) {
+  const len = Math.hypot(x2 - x1, y2 - y1); if (len < 1) return;
+  const a = Math.atan2(y2 - y1, x2 - x1), hh = Math.min(h, len * 0.45);
+  line(x1, y1, x2 - Math.cos(a) * hh * 0.6, y2 - Math.sin(a) * hh * 0.6, c, w);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - hh * Math.cos(a - 0.42), y2 - hh * Math.sin(a - 0.42));
+  ctx.lineTo(x2 - hh * Math.cos(a + 0.42), y2 - hh * Math.sin(a + 0.42)); ctx.closePath(); ctx.fill();
+}
+function rr(x, y, w, h, r, fill, stroke, lw = 1.5, dash) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); }
+}
+function circ(x, y, r, fill, stroke, lw = 1.5, dash) {
+  ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, TAU);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); }
+}
+function cross(x, y, r, c) { line(x - r, y - r, x + r, y + r, c, 1.5); line(x - r, y + r, x + r, y - r, c, 1.5); }
+
+/* 2-D Bloch cross-section (x–z plane): |0> on top, |1> at the bottom. */
+function bloch2D(cx, cy, R, theta, col, labels = true, len = 1) {
+  circ(cx, cy, R, A("q", 0.05), C.rule, 1.5);
+  line(cx, cy - R, cx, cy + R, C.grid, 1, [4, 4]); line(cx - R, cy, cx + R, cy, C.grid, 1, [4, 4]);
+  if (labels) { txt("|0⟩", cx, cy - R - 16, { s: 14, c: C.muted }); txt("|1⟩", cx, cy + R + 16, { s: 14, c: C.muted }); }
+  arrow(cx, cy, cx + R * len * Math.sin(theta), cy - R * len * Math.cos(theta), col || C.q, 3, 13);
+  circ(cx, cy, 3, C.ink);
+}
+/* 3-D Bloch sphere, orthographic view: x toward the viewer (lower left), y right, z up. */
+const AZ = -0.55, EL = 0.33;
+function proj(v, cx, cy, R) {
+  const x1 = v.x * Math.cos(AZ) - v.y * Math.sin(AZ), y1 = v.x * Math.sin(AZ) + v.y * Math.cos(AZ);
+  return { x: cx + R * y1, y: cy - R * (v.z * Math.cos(EL) - x1 * Math.sin(EL)), d: x1 * Math.cos(EL) + v.z * Math.sin(EL) };
+}
+function sphere(cx, cy, R, labels = true) {
+  circ(cx, cy, R, A("q", 0.05), C.rule, 1.5);
+  for (let k = 0; k < 64; k++) {
+    const a = k / 64 * TAU, b = (k + 1) / 64 * TAU;
+    const p = proj({ x: Math.cos(a), y: Math.sin(a), z: 0 }, cx, cy, R), q = proj({ x: Math.cos(b), y: Math.sin(b), z: 0 }, cx, cy, R);
+    line(p.x, p.y, q.x, q.y, p.d >= 0 ? C.rule : C.grid, 1.2, p.d >= 0 ? null : [3, 3]);
+  }
+  const top = proj({ x: 0, y: 0, z: 1 }, cx, cy, R), bot = proj({ x: 0, y: 0, z: -1 }, cx, cy, R);
+  line(top.x, top.y, bot.x, bot.y, C.grid, 1, [4, 4]);
+  if (labels) { txt("|0⟩", top.x, top.y - 14, { s: 13, c: C.muted }); txt("|1⟩", bot.x, bot.y + 14, { s: 13, c: C.muted }); }
+}
+function blochArrow(cx, cy, R, v, col, w = 3) { const p = proj(v, cx, cy, R); arrow(cx, cy, p.x, p.y, col, w, 12); circ(cx, cy, 2.5, C.ink); }
+function meter(x, y, w = 46, h = 34) {
+  rr(x, y, w, h, 5, C.panel, C.ink, 1.5);
+  ctx.beginPath(); ctx.arc(x + w / 2, y + h - 7, w * 0.32, PI, TAU); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4; ctx.stroke();
+  line(x + w / 2, y + h - 7, x + w / 2 + w * 0.26, y + 8, C.ink, 1.4);
+}
+function gateBox(x, y, w, h, label, kind, al = 1) {
+  ctx.globalAlpha = al;
+  rr(x, y, w, h, 6, A(kind, 0.14), C[kind], 1.5);
+  txt(label, x + w / 2, y + h / 2 + 1, { s: 14, c: C[kind], w: 500 });
+  ctx.globalAlpha = 1;
+}
+/* off-screen heat map */
+const heatCv = document.createElement("canvas"); const heatCtx = heatCv.getContext("2d");
+function heat(x0, y0, w, h, res, fn) {
+  heatCv.width = res; heatCv.height = res; const img = heatCtx.createImageData(res, res);
+  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
+    const v = clamp(fn(i / (res - 1), 1 - j / (res - 1)), -1, 1);
+    const c = v >= 0 ? mixRGB("panel", "sig", v * 0.85) : mixRGB("panel", "bkg", -v * 0.85);
+    const o = 4 * (j * res + i); img.data[o] = c[0]; img.data[o+1] = c[1]; img.data[o+2] = c[2]; img.data[o+3] = 255;
+  }
+  heatCtx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(heatCv, x0, y0, w, h);
+}
+
+/* a representative standardised event: 12 features */
+const FEAT = [1.3, -0.4, 0.8, 2.0, -1.1, 0.5, -0.2, 1.6, -0.9, 0.3, 1.0, -1.4];
+
+/* ================================================================ scenes */
+const scenes = [];
+
+/* ---------- 0. the idea ---------- */
+scenes.push({
+  name: "Idea",
+  stages: [
+    { cap: "A collision event, reduced to 12 numbers.", dur: 5 },
+    { cap: "A quantum classifier encodes the numbers into qubits, transforms them with a trainable circuit, and measures one qubit to get a score.", dur: 7 },
+    { cap: "The key idea: the encoding fixes which patterns the model can draw at all. Training only sets how much of each it uses.", dur: 9 },
+  ],
+  draw(lt, st, T) {
+    const r = rng(7), bx = 140, by = 112, g = st > 0 ? 1 : ease(lt / 1.4);
+    for (let k = 0; k < 12; k++) {
+      const a = r() * TAU, len = (38 + r() * 46) * g, cu = (r() - 0.5) * 1.2;
+      const ex = bx + Math.cos(a) * len, ey = by + Math.sin(a) * len;
+      const mx = bx + Math.cos(a + cu * 0.5) * len * 0.55, my = by + Math.sin(a + cu * 0.5) * len * 0.55;
+      ctx.strokeStyle = A("feat", 0.75); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+      circ(ex, ey, 2.2, C.feat);
+    }
+    circ(bx, by, 4, C.ink);
+    txt("one collision", bx, 210, { s: 12, c: C.muted });
+    const base = 318, x0 = 40, bw = 14, gp = 4, sc = 36;
+    line(34, base, 262, base, C.rule, 1.2);
+    FEAT.forEach((v, i) => {
+      const p = st > 0 ? 1 : ease((lt - 0.8 - i * 0.07) / 0.6), h = v * sc * p, x = x0 + i * (bw + gp);
+      ctx.fillStyle = C.feat; ctx.fillRect(x, h > 0 ? base - h : base, bw, Math.abs(h));
+    });
+    txt("x₁ … x₁₂", 148, 392, { s: 13, c: C.muted });
+    arrow(140, 224, 140, 246, C.muted, 1.5, 8);
+
+    if (st >= 1) {
+      const a = st > 1 ? 1 : ease(lt / 1.0); ctx.globalAlpha = a;
+      for (let i = 0; i < 12; i++) {
+        const q = (T * 0.32 + i / 12) % 1, sx = x0 + i * (bw + gp) + bw / 2, sy = base - FEAT[i] * sc;
+        const e = ease(q); circ(lerp(sx, 330, e), lerp(sy, 180, e) - Math.sin(e * PI) * 40, 3, A("feat", 0.8 * (1 - q * 0.6)));
+      }
+      ctx.globalAlpha = a;
+      for (let k = 0; k < 4; k++) line(440, 125 + 40 * k, 790, 125 + 40 * k, C.rule, 2);
+      for (let k = 0; k < 4; k++) for (let m = 0; m < 3; m++) {
+        const u = ((T * 0.25 + m / 3 + k * 0.11) % 1), xx = lerp(444, 786, u);
+        if (xx > 556 && xx < 684) continue; circ(xx, 125 + 40 * k, 3, A("q", 0.85));
+      }
+      rr(330, 100, 110, 160, 8, A("feat", 0.13), C.feat, 1.8);
+      txt("S(x)", 385, 165, { f: "cond", s: 28, w: 600, c: C.feat }); txt("encode", 385, 198, { s: 12, c: C.muted });
+      rr(560, 100, 120, 160, 8, A("train", 0.13), C.train, 1.8);
+      txt("W(θ)", 620, 160, { f: "cond", s: 28, w: 600, c: C.train }); txt("trainable", 620, 190, { s: 12, c: C.muted });
+      for (let m = 0; m < 3; m++) {
+        const kx = 592 + m * 28, ky = 228, ang = T * (0.9 + m * 0.35) + m;
+        circ(kx, ky, 9, C.panel, C.train, 1.4); line(kx, ky, kx + Math.cos(ang) * 8, ky + Math.sin(ang) * 8, C.train, 1.6);
+      }
+      meter(790, 108);
+      const score = 0.55 * Math.sin(T * 0.8) + 0.2 * Math.sin(T * 1.9);
+      arrow(838, 125, 880, 125, C.ink, 1.6, 8);
+      rr(890, 82, 22, 85, 4, A("sig", 0.25), null); rr(890, 167, 22, 85, 4, A("bkg", 0.25), null);
+      txt("S", 930, 95, { s: 12, c: C.sig, w: 500 }); txt("B", 930, 240, { s: 12, c: C.bkg, w: 500 });
+      const my = 167 - score * 80; line(884, my, 918, my, C.ink, 2.5);
+      txt("score", 901, 270, { s: 12, c: C.muted });
+      ctx.globalAlpha = 1;
+    }
+    if (st >= 2) {
+      const a = ease(lt / 1.0); ctx.globalAlpha = a;
+      const base2 = 488;
+      txt("patterns the model", 380, 430, { s: 13, c: C.muted, a: "left" });
+      txt("can draw (frequency ω)", 380, 450, { s: 13, c: C.muted, a: "left" });
+      line(560, base2, 880, base2, C.rule, 1.2);
+      for (let w = -2; w <= 2; w++) {
+        const x = 720 + w * 56;
+        txt((w < 0 ? "−" : "") + Math.abs(w), x, base2 + 16, { s: 12, c: C.muted });
+        if (Math.abs(w) <= 1) {
+          const h = 74 * (0.5 + 0.42 * Math.sin(T * 1.25 + w * 1.9));
+          rr(x - 15, base2 - 80, 30, 80, 3, null, A("q", 0.45), 1.2, [3, 3]);
+          ctx.fillStyle = C.q; ctx.fillRect(x - 15, base2 - h, 30, h);
+        } else {
+          rr(x - 15, base2 - 46, 30, 46, 3, null, C.rule, 1.2, [3, 3]);
+          cross(x, base2 - 23, 7, C.muted);
+        }
+      }
+      ctx.setLineDash([5, 5]);
+      arrow(400, 264, 640, 398, A("feat", 0.9), 1.6, 9);
+      arrow(620, 264, 720, 398, A("train", 0.9), 1.6, 9);
+      ctx.setLineDash([]);
+      txt("fixes the slots", 470, 340, { s: 12, c: C.feat, a: "right" });
+      txt("sets the heights", 700, 320, { s: 12, c: C.train, a: "left" });
+      txt("unreachable", 832, 410, { s: 12, c: C.muted });
+      ctx.globalAlpha = 1;
+    }
+  }
+});
+
+/* ---------- 1. angle encoding ---------- */
+const angleHist = [];
+scenes.push({
+  name: "Angle",
+  stages: [
+    { cap: "Angle encoding: one feature sets one rotation angle. The arrow's tilt sets the odds of measuring 0 or 1.", dur: 7 },
+    { cap: "Four features, four qubits, each on its own. The state is a product state: no entanglement yet.", dur: 6 },
+    { cap: "Scale features to [0, π]. Stretched over [0, 2π], the smallest and largest values wrap round to the same state.", dur: 7 },
+    { cap: "Per feature, the model can only mix a constant, cos x and sin x: the frequencies −1, 0 and +1.", dur: 7 },
+    { cap: "Measure one qubit with no entangling gates, and features 2–4 are invisible to the score. Add CNOTs and the score responds to them.", dur: 10 },
+  ],
+  draw(lt, st, T) {
+    if (st === 0) {
+      const x = PI * (0.5 - 0.5 * Math.cos(lt * 0.85)), cx = 270, cy = 235, R = 140;
+      bloch2D(cx, cy, R, x);
+      ctx.beginPath(); ctx.arc(cx, cy, 42, -PI / 2, -PI / 2 + x); ctx.strokeStyle = C.feat; ctx.lineWidth = 3; ctx.stroke();
+      txt("R_Y(x)", cx + 70, cy - R - 10, { s: 14, c: C.feat, w: 500 });
+      const sx0 = 120, sx1 = 420, sy = 470;
+      line(sx0, sy, sx1, sy, C.rule, 3);
+      txt("0", sx0, sy + 20, { s: 12, c: C.muted }); txt("π", sx1, sy + 20, { s: 12, c: C.muted });
+      txt("feature value, scaled", (sx0 + sx1) / 2, sy + 22, { s: 12, c: C.muted });
+      const kx = lerp(sx0, sx1, x / PI); circ(kx, sy, 9, C.feat, C.panel, 2);
+      const p0 = Math.cos(x / 2) ** 2, p1 = 1 - p0, base = 420, mh = 250;
+      txt("measurement odds", 690, 120, { s: 13, c: C.muted });
+      [[p0, 610, "|0⟩", "cos²(x/2)"], [p1, 770, "|1⟩", "sin²(x/2)"]].forEach(([p, x0, lab, f]) => {
+        rr(x0 - 34, base - mh, 68, mh, 4, null, C.rule, 1.2, [3, 3]);
+        ctx.fillStyle = C.q; ctx.fillRect(x0 - 34, base - mh * p, 68, mh * p);
+        txt(lab, x0, base + 18, { s: 15 }); txt(f, x0, base + 40, { s: 12, c: C.muted });
+        txt(Math.round(p * 100) + "%", x0, base - mh * p - 14, { s: 13, w: 500 });
+      });
+    }
+    if (st === 1) {
+      for (let k = 0; k < 4; k++) {
+        const x = PI * (0.5 - 0.5 * Math.cos(lt * (0.55 + 0.21 * k) + k * 1.3)), cx = 150 + 220 * k, cy = 220;
+        bloch2D(cx, cy, 78, x);
+        const sx0 = cx - 70, sx1 = cx + 70, sy = 380;
+        line(sx0, sy, sx1, sy, C.rule, 3); circ(lerp(sx0, sx1, x / PI), sy, 8, C.feat, C.panel, 2);
+        txt("x" + "₁₂₃₄"[k], cx, sy + 26, { s: 15, c: C.feat, w: 500 });
+        if (k < 3) txt("⊗", cx + 110, cy, { s: 26, c: C.muted });
+      }
+      txt("each arrow moves on its own", 480, 470, { s: 13, c: C.muted });
+    }
+    if (st === 2) {
+      const u = (lt * 0.22) % 1;
+      [[270, "scaled to [0, π]", PI], [690, "scaled to [0, 2π]", TAU]].forEach(([cx, lab, span], idx) => {
+        const cy = 255, R = 130;
+        circ(cx, cy, R, A("q", 0.04), C.rule, 1.2, [4, 4]);
+        txt(lab, cx, 70, { s: 14, w: 500 });
+        const N = 90;
+        for (let i = 0; i < N; i++) {
+          const a0 = -PI / 2 + span * i / N, a1 = -PI / 2 + span * (i + 1) / N, c = mixRGB("muted", "feat", i / N);
+          ctx.strokeStyle = `rgb(${c})`; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1 + 0.01); ctx.stroke();
+        }
+        const a = -PI / 2 + span * u, c = mixRGB("muted", "feat", u);
+        circ(cx + R * Math.cos(a), cy + R * Math.sin(a), 9, `rgb(${c})`, C.panel, 2);
+        if (idx === 0) {
+          txt("lowest", cx + 46, cy - R - 2, { s: 12, c: C.muted, a: "left" });
+          txt("highest", cx + 46, cy + R + 4, { s: 12, c: C.feat, a: "left" });
+          txt("|0⟩", cx - 26, cy - R + 2, { s: 13, c: C.muted }); txt("|1⟩", cx - 26, cy + R - 2, { s: 13, c: C.muted });
+        } else {
+          const pr = 13 + 5 * Math.sin(T * 4);
+          circ(cx, cy - R, pr, null, C.f2, 2);
+          txt("lowest = highest", cx, cy - R - 32, { s: 13, c: C.f2, w: 500 });
+        }
+      });
+      txt("one state per value, ends far apart", 270, 480, { s: 12, c: C.muted });
+      txt("the two ends collide", 690, 480, { s: 12, c: C.f2 });
+    }
+    if (st === 3) {
+      const px0 = 70, px1 = 510, py0 = 120, py1 = 430, ym = (py0 + py1) / 2, ys = (py1 - py0) / 2 / 1.3;
+      rr(px0, py0, px1 - px0, py1 - py0, 4, null, C.rule, 1);
+      line(px0, ym, px1, ym, C.grid, 1); line((px0 + px1) / 2, py0, (px0 + px1) / 2, py1, C.grid, 1);
+      txt("−π", px0, py1 + 16, { s: 12, c: C.muted }); txt("0", (px0 + px1) / 2, py1 + 16, { s: 12, c: C.muted }); txt("π", px1, py1 + 16, { s: 12, c: C.muted });
+      txt("feature x", (px0 + px1) / 2, py1 + 38, { s: 12, c: C.muted });
+      txt("model output f(x)", px0, py0 - 16, { s: 12, c: C.muted, a: "left" });
+      let coef0 = null;
+      for (let k = 2; k >= 0; k--) {
+        let a = 0.3 * Math.sin(0.5 * T + k), b = 0.8 * Math.cos(0.37 * T + 2 * k), c = 0.7 * Math.sin(0.43 * T + 1.3 * k);
+        const m = Math.abs(a) + Math.hypot(b, c); if (m > 1.1) { a *= 1.1 / m; b *= 1.1 / m; c *= 1.1 / m; }
+        if (k === 0) coef0 = [a, b, c];
+        ctx.beginPath();
+        for (let i = 0; i <= 200; i++) { const x = -PI + TAU * i / 200, f = a + b * Math.cos(x) + c * Math.sin(x); const X = lerp(px0, px1, i / 200), Y = ym - f * ys; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        ctx.strokeStyle = k === 0 ? C.q : A("q", 0.3); ctx.lineWidth = k === 0 ? 3 : 1.5; ctx.stroke();
+      }
+      const base = 430;
+      txt("frequency content", 740, py0 - 16, { s: 12, c: C.muted });
+      line(590, base, 890, base, C.rule, 1.2);
+      const mags = { "-1": Math.hypot(coef0[1], coef0[2]) / 2, "0": Math.abs(coef0[0]), "1": Math.hypot(coef0[1], coef0[2]) / 2 };
+      for (let w = -3; w <= 3; w++) {
+        const x = 740 + w * 44;
+        txt((w < 0 ? "−" : "") + Math.abs(w), x, base + 16, { s: 12, c: C.muted });
+        if (Math.abs(w) <= 1) { const h = 240 * mags[w]; ctx.fillStyle = C.q; ctx.fillRect(x - 13, base - h, 26, h); }
+        else { rr(x - 13, base - 40, 26, 40, 3, null, C.rule, 1.2, [3, 3]); cross(x, base - 20, 6, C.muted); }
+      }
+      txt("ω", 900, base + 16, { s: 13, c: C.muted });
+    }
+    if (st === 4) {
+      const ent = lt > 4.5, ea = ease((lt - 4.5) / 0.7);
+      const ys = [140, 210, 280, 350], th = [-1.0, 0, 0, 0];
+      const xs = [1.0, ...[0, 1, 2].map(k => PI * (0.5 - 0.5 * Math.cos(lt * (1.1 + 0.37 * k) + k)))];
+      ys.forEach((y, k) => {
+        line(130, y, k === 0 ? 560 : 520, y, C.rule, 2);
+        const sx0 = 30, sx1 = 100; line(sx0, y, sx1, y, C.rule, 3);
+        circ(lerp(sx0, sx1, xs[k] / PI), y, 7, C.feat, C.panel, 2);
+        txt("x" + "₁₂₃₄"[k], 65, y - 18, { s: 12, c: C.feat });
+        gateBox(134, y - 17, 70, 34, "R_Y(x)", "feat");
+        gateBox(218, y - 17, 70, 34, "R_Y(θ)", "train");
+      });
+      if (lt > 4.2) {
+        ctx.globalAlpha = ea;
+        [1, 2, 3].forEach((k, i) => {
+          const x = 345 + i * 56; line(x, ys[0], x, ys[k], C.ink, 1.6);
+          circ(x, ys[k], 5, C.ink); circ(x, ys[0], 11, C.panel, C.ink, 1.6); line(x - 11, ys[0], x + 11, ys[0], C.ink, 1.6); line(x, ys[0] - 11, x, ys[0] + 11, C.ink, 1.6);
+        });
+        txt("CNOTs", 396, 400, { s: 12, c: C.muted });
+        ctx.globalAlpha = 1;
+      }
+      meter(560, ys[0] - 17);
+      const s = zeros(4); for (let k = 0; k < 4; k++) apply1(s, k, RY(xs[k])); for (let k = 0; k < 4; k++) apply1(s, k, RY(th[k]));
+      if (ent) { cnot(s, 1, 0); cnot(s, 2, 0); cnot(s, 3, 0); }
+      const v = expZ(s, 0);
+      if (!angleHist.length || lt < angleHist[angleHist.length - 1].t) angleHist.length = 0;
+      angleHist.push({ t: lt, v });
+      const cx0 = 650, cx1 = 930, cy0 = 110, cy1 = 360, cm = (cy0 + cy1) / 2;
+      arrow(608, ys[0], 640, ys[0], C.ink, 1.5, 8);
+      rr(cx0, cy0, cx1 - cx0, cy1 - cy0, 4, null, C.rule, 1);
+      line(cx0, cm, cx1, cm, C.grid, 1);
+      txt("score ⟨Z₁⟩ over time", cx0, cy0 - 16, { s: 12, c: C.muted, a: "left" });
+      if (lt > 4.5) { const xe = cx1 - (lt - 4.5) / 6 * (cx1 - cx0); if (xe > cx0) line(xe, cy0, xe, cy1, A("train", 0.6), 1, [3, 3]); }
+      ctx.beginPath(); let first = true;
+      for (const p of angleHist) { if (p.t < lt - 6) continue; const X = cx1 - (lt - p.t) / 6 * (cx1 - cx0), Y = cm - p.v * (cy1 - cy0) / 2.2; first ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); first = false; }
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 2.2; ctx.stroke();
+      txt(ent ? "now it follows x₂, x₃, x₄" : "flat: x₂…x₄ never reach qubit 1", (cx0 + cx1) / 2, cy1 + 24, { s: 13, c: ent ? C.q : C.f2, w: 500 });
+      if (!ent) txt("fair alternative: measure every qubit → additive model", 480, 470, { s: 12, c: C.muted });
+      else txt("entanglement adds interactions between features", 480, 470, { s: 12, c: C.muted });
+    }
+  }
+});
+
+/* ---------- 2. dense angle ---------- */
+function rotZ(v, a) { return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a), z: v.z }; }
+function rotY(v, a) { return { x: v.x * Math.cos(a) + v.z * Math.sin(a), y: v.y, z: -v.x * Math.sin(a) + v.z * Math.cos(a) }; }
+const DENSE_X = [1.25, 0.95, 1.7];
+const DENSE_OPS = [[0.3, 1.3, "H", "muted"], [1.5, 3.0, "R_Z(x₁)", "feat"], [3.2, 4.7, "R_Y(x₂)", "f2"], [4.9, 6.4, "R_Z(x₃)", "f3"]];
+function denseVec(t) {
+  let v = { x: 0, y: 0, z: 1 };
+  const p = DENSE_OPS.map(([a, b]) => clamp((t - a) / (b - a)));
+  v = rotY(v, PI / 2 * p[0]); v = rotZ(v, DENSE_X[0] * p[1]); v = rotY(v, DENSE_X[1] * p[2]); v = rotZ(v, DENSE_X[2] * p[3]);
+  return v;
+}
+scenes.push({
+  name: "Dense angle",
+  stages: [
+    { cap: "Dense angle encoding: three rotations in a row let one qubit carry three features. A Hadamard comes first, because a Z-rotation of |0⟩ alone changes nothing.", dur: 8.5 },
+    { cap: "So 12 features fit on 4 qubits. Features that share a qubit interact for free; the rest need entangling gates. Which features share a qubit is a design choice.", dur: 9 },
+  ],
+  draw(lt, st, T) {
+    if (st === 0) {
+      const cx = 300, cy = 275, R = 170;
+      sphere(cx, cy, R);
+      const tEnd = Math.min(lt, 6.6);
+      let prev = proj(denseVec(0), cx, cy, R);
+      for (let t = 0.05; t <= tEnd; t += 0.05) {
+        const p = proj(denseVec(t), cx, cy, R);
+        const op = DENSE_OPS.find(([a, b]) => t >= a && t <= b + 0.2);
+        if (op) line(prev.x, prev.y, p.x, p.y, op[3] === "muted" ? C.muted : C[op[3]], 3);
+        prev = p;
+      }
+      blochArrow(cx, cy, R, denseVec(lt), C.q, 3.5);
+      const px = proj({ x: 1, y: 0, z: 0 }, cx, cy, R); txt("|+⟩", px.x - 18, px.y + 12, { s: 13, c: C.muted });
+      DENSE_OPS.forEach(([a, b, lab, col], i) => {
+        const y = 150 + i * 70, p = clamp((lt - a) / (b - a)), c = col === "muted" ? C.muted : C[col];
+        rr(600, y - 20, 90, 40, 6, col === "muted" ? A("muted", 0.12) : A(col, 0.14), c, 1.5);
+        txt(lab, 645, y, { s: 14, c, w: 500 });
+        rr(705, y - 5, 150, 10, 5, A("muted", 0.12), null);
+        rr(705, y - 5, 150 * p, 10, 5, c, null);
+        if (i > 0) txt(["", "feature 1", "feature 2", "feature 3"][i], 868, y, { s: 12, c: C.muted, a: "left" });
+      });
+      txt("start", 868, 150, { s: 12, c: C.muted, a: "left" });
+    }
+    if (st === 1) {
+      const swap = ease((lt - 3.2) / 1.6);
+      const groups = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11]];
+      const pos = i => { const g = Math.floor(i / 3), j = i % 3; return { x: 180 + 200 * g + (j - 1) * 46, y: 120 }; };
+      const posSw = i => { if (i === 2) return pos(4); if (i === 4) return pos(2); return pos(i); };
+      const P = i => { const a = pos(i), b = posSw(i); return { x: lerp(a.x, b.x, swap), y: a.y - Math.sin(swap * PI) * (i === 2 ? 40 : i === 4 ? -40 : 0) }; };
+      const groupOf = i => swap > 0.5 ? Math.floor((i === 2 ? 4 : i === 4 ? 2 : i) / 3) : Math.floor(i / 3);
+      groups.forEach((g, gi) => {
+        const cx = 180 + 200 * gi;
+        rr(cx - 80, 92, 160, 56, 10, A("q", 0.07), A("q", 0.3), 1);
+        sphere(cx, 360, 58, false);
+        const v = rotZ(rotY({ x: 1, y: 0, z: 0 }, 0.6 + gi * 0.4 + 0.3 * Math.sin(T * 0.6 + gi)), 0.8 * gi + 1.3 + T * 0.2);
+        blochArrow(cx, 360, 58, v, C.q, 2.5);
+        txt("qubit " + (gi + 1), cx, 440, { s: 12, c: C.muted });
+      });
+      for (let i = 0; i < 12; i++) {
+        const p = P(i), g = groupOf(i), qx = 180 + 200 * g;
+        line(p.x, p.y + 12, qx, 300, A("feat", 0.35), 1.2);
+      }
+      [[0, 1], [1, 2], [0, 2]].forEach(([a, b]) => {
+        const pa = pos(a), pb = pos(b);
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y - 14); ctx.quadraticCurveTo((pa.x + pb.x) / 2, pa.y - 40 - Math.abs(pb.x - pa.x) * 0.15, pb.x, pb.y - 14);
+        ctx.strokeStyle = A("q", 0.8); ctx.lineWidth = 2; ctx.stroke();
+      });
+      const pa = pos(2), pb = pos(3);
+      ctx.beginPath(); ctx.moveTo(pa.x, pa.y - 14); ctx.quadraticCurveTo((pa.x + pb.x) / 2, 40, pb.x, pb.y - 14);
+      ctx.strokeStyle = C.train; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+      for (let i = 0; i < 12; i++) { const p = P(i); circ(p.x, p.y, 13, C.feat, C.panel, 2); txt(String(i + 1), p.x, p.y + 1, { s: 11, c: C.panel, w: 500 }); }
+      txt("same qubit: free", 130, 50, { s: 12, c: C.q, w: 500 });
+      txt("different qubits: needs an entangling gate", 520, 30, { s: 12, c: C.train, w: 500 });
+      if (lt > 3.0) txt("swap two features → a different model", 480, 490, { s: 13, c: C.f2, w: 500, al: ease((lt - 3) / 0.6) });
+    }
+  }
+});
+
+/* ---------- 3. IQP / ZZ map ---------- */
+const IQP_X = [0.9, 2.1, 1.4, 0.4];
+const GR = (() => { const r = rng(42), u = []; for (let p = 0; p < 48; p++) { const cls = p < 24 ? 1 : -1, row = []; for (let k = 0; k < 8; k++) row.push(cls * 0.6 + 0.5 * gauss(r)); u.push(row); } return u; })();
+let gramCache = { key: "", K: null };
+function gram(n, c) {
+  const key = n + ":" + c.toFixed(3); if (gramCache.key === key) return gramCache.K;
+  const states = GR.map(row => zzState(row.slice(0, n).map(u => c * PI * u), 2));
+  const K = []; for (let i = 0; i < 48; i++) { K.push(new Float64Array(48)); }
+  for (let i = 0; i < 48; i++) { K[i][i] = 1; for (let j = i + 1; j < 48; j++) { const v = overlap2(states[i], states[j]); K[i][j] = K[j][i] = v; } }
+  gramCache = { key, K }; return K;
+}
+const gramCv = document.createElement("canvas"); gramCv.width = 48; gramCv.height = 48; const gramCtx = gramCv.getContext("2d");
+let iqpManual = false;
+scenes.push({
+  name: "IQP / ZZ",
+  stages: [
+    { cap: "ZZ feature map: first, Hadamards put every qubit in an equal superposition.", dur: 5 },
+    { cap: "Each feature twists its own qubit's phase.", dur: 5.5 },
+    { cap: "Pairs of features twist pairs of qubits. The state becomes entangled, so no qubit has a definite direction on its own: the arrows shrink.", dur: 8 },
+    { cap: "The quantum kernel compares two events by the overlap of their states. With too small a bandwidth every pair looks alike; with too large a bandwidth every pair looks unrelated.", dur: 14, controls: ["bw", "nq"] },
+  ],
+  draw(lt, st, T) {
+    if (st <= 2) {
+      const xs = [180, 380, 580, 780], cy = 270, R = 74;
+      const sH = st === 0 ? ease((lt - 0.6) / 1.6) : 1;
+      const sS = st === 0 ? 0 : st === 1 ? ease((lt - 0.5) / 2.2) : 1;
+      const sP = st === 2 ? ease((lt - 0.8) / 3.5) : 0;
+      const s = zzState(IQP_X, 1, sS, sP);
+      if (st === 2) {
+        for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+          const w = (PI - IQP_X[i]) * (PI - IQP_X[j]), hgt = 40 + (j - i) * 28;
+          ctx.beginPath(); ctx.moveTo(xs[i], cy - R - 26); ctx.quadraticCurveTo((xs[i] + xs[j]) / 2, cy - R - 26 - hgt, xs[j], cy - R - 26);
+          ctx.strokeStyle = A("feat", (0.25 + 0.12 * w) * sP + 0.05); ctx.lineWidth = 1 + 0.9 * w * sP; ctx.stroke();
+        }
+        txt("(π − xᵢ)(π − xⱼ)", 480, 40, { s: 13, c: C.feat, al: sP });
+      }
+      for (let k = 0; k < 4; k++) {
+        const cx = xs[k];
+        sphere(cx, cy, R, k === 0);
+        let v;
+        if (st === 0) v = { x: Math.sin(PI / 2 * sH), y: 0, z: Math.cos(PI / 2 * sH) };
+        else v = bloch(s, k);
+        if (st === 2) {
+          const g = bloch(zzState(IQP_X, 1, 1, 0), k); const p = proj(g, cx, cy, R);
+          line(cx, cy, p.x, p.y, A("q", 0.25), 2, [4, 4]); circ(p.x, p.y, 4, null, A("q", 0.4), 1.2);
+        }
+        blochArrow(cx, cy, R, v, C.q, 3.2);
+        if (st === 0) gateBox(cx - 18, cy - R - 58, 36, 30, "H", "muted", 1);
+        const len = Math.hypot(v.x, v.y, v.z);
+        txt("x" + "₁₂₃₄"[k] + " = " + IQP_X[k].toFixed(1), cx, cy + R + 34, { s: 13, c: st >= 1 ? C.feat : C.muted });
+        if (st === 2) txt("length " + len.toFixed(2), cx, cy + R + 56, { s: 13, c: len < 0.9 ? C.q : C.muted, w: 500 });
+      }
+      if (st === 1) txt("single-qubit phases e^{i xᵢ Zᵢ}: arrows turn around the equator", 480, 470, { s: 12, c: C.muted });
+      if (st === 2) txt("dashed: before the pair terms", 480, 485, { s: 12, c: C.muted });
+      return;
+    }
+    // stage 3: kernel matrix and histogram
+    const bwIn = document.getElementById("bw"), nqIn = document.getElementById("nq");
+    if (!iqpManual && !reduced) { bwIn.value = (lerp(-2, 0.3, 0.5 - 0.5 * Math.cos(lt * 0.42))).toFixed(2); }
+    const c = Math.pow(10, +bwIn.value), n = +nqIn.value;
+    document.getElementById("bw-out").textContent = c < 0.1 ? c.toFixed(3) : c.toFixed(2);
+    document.getElementById("nq-out").textContent = n;
+    const K = gram(n, Math.round(c * 1000) / 1000);
+    const img = gramCtx.createImageData(48, 48);
+    for (let i = 0; i < 48; i++) for (let j = 0; j < 48; j++) { const col = mixRGB("panel", "q", K[i][j]), o = 4 * (i * 48 + j); img.data[o] = col[0]; img.data[o+1] = col[1]; img.data[o+2] = col[2]; img.data[o+3] = 255; }
+    gramCtx.putImageData(img, 0, 0);
+    const gx = 90, gy = 100, gs = 300;
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(gramCv, gx, gy, gs, gs); ctx.imageSmoothingEnabled = true;
+    rr(gx, gy, gs, gs, 0, null, C.rule, 1);
+    ctx.fillStyle = A("sig", 0.8); ctx.fillRect(gx - 12, gy, 7, gs / 2); ctx.fillRect(gx, gy - 12, gs / 2, 7);
+    ctx.fillStyle = A("bkg", 0.8); ctx.fillRect(gx - 12, gy + gs / 2, 7, gs / 2); ctx.fillRect(gx + gs / 2, gy - 12, gs / 2, 7);
+    txt("S", gx - 24, gy + gs / 4, { s: 12, c: C.sig, w: 500 }); txt("B", gx - 24, gy + 3 * gs / 4, { s: 12, c: C.bkg, w: 500 });
+    txt("kernel matrix: overlap of every pair of events", gx + gs / 2, gy + gs + 22, { s: 12, c: C.muted });
+    for (let i = 0; i <= 4; i++) { const xx = gx + i * 60; ctx.fillStyle = `rgb(${mixRGB("panel", "q", i / 4)})`; ctx.fillRect(gx + 30 + i * 48, gy + gs + 40, 48, 10); }
+    txt("0", gx + 30, gy + gs + 62, { s: 11, c: C.muted }); txt("1", gx + 30 + 240, gy + gs + 62, { s: 11, c: C.muted });
+    // histogram of off-diagonal kernel values, same-class vs cross-class pairs
+    const hx0 = 480, hx1 = 910, hy0 = 100, hy1 = 400, NB = 25, same = new Array(NB).fill(0), diff = new Array(NB).fill(0);
+    let sumS = 0, nS = 0, sumD = 0, nD = 0, sumA = 0;
+    for (let i = 0; i < 48; i++) for (let j = i + 1; j < 48; j++) {
+      const v = K[i][j], b = Math.min(NB - 1, Math.floor(v * NB)), sm = (i < 24) === (j < 24);
+      if (sm) { same[b]++; sumS += v; nS++; } else { diff[b]++; sumD += v; nD++; } sumA += v;
+    }
+    const mx = Math.max(...same.map(v => v / nS), ...diff.map(v => v / nD), 0.05);
+    rr(hx0, hy0, hx1 - hx0, hy1 - hy0, 4, null, C.rule, 1);
+    const bwd = (hx1 - hx0) / NB;
+    for (let b = 0; b < NB; b++) {
+      const hs = (same[b] / nS) / mx * (hy1 - hy0 - 20), hd = (diff[b] / nD) / mx * (hy1 - hy0 - 20);
+      ctx.fillStyle = A("q", 0.75); ctx.fillRect(hx0 + b * bwd + 2, hy1 - hs, bwd / 2 - 2, hs);
+      ctx.fillStyle = A("muted", 0.55); ctx.fillRect(hx0 + b * bwd + bwd / 2, hy1 - hd, bwd / 2 - 2, hd);
+    }
+    const xq = hx0 + (hx1 - hx0) / (1 << n);
+    line(xq, hy0, xq, hy1, C.f2, 1.5, [4, 4]); txt("1/2ⁿ", xq + 4, hy0 + 12, { s: 12, c: C.f2, a: "left" });
+    txt("0", hx0, hy1 + 16, { s: 11, c: C.muted }); txt("1", hx1, hy1 + 16, { s: 11, c: C.muted });
+    txt("kernel value", (hx0 + hx1) / 2, hy1 + 16, { s: 12, c: C.muted });
+    ctx.fillStyle = A("q", 0.75); ctx.fillRect(hx0, hy0 - 30, 12, 12); txt("same-class pairs", hx0 + 18, hy0 - 24, { s: 12, c: C.ink, a: "left" });
+    ctx.fillStyle = A("muted", 0.55); ctx.fillRect(hx0 + 170, hy0 - 30, 12, 12); txt("signal–background pairs", hx0 + 188, hy0 - 24, { s: 12, c: C.ink, a: "left" });
+    const mA = sumA / (nS + nD), gap = sumS / nS - sumD / nD;
+    let verdict, vc;
+    if (mA > 0.85) { verdict = "too narrow: every pair looks alike"; vc = C.f2; }
+    else if (mA < 2.5 / (1 << n) && gap < 0.02) { verdict = "too wide: every pair looks unrelated"; vc = C.f2; }
+    else if (gap > 0.04) { verdict = "tuned: same-class pairs overlap more"; vc = C.q; }
+    else { verdict = "in between"; vc = C.muted; }
+    txt(verdict, (hx0 + hx1) / 2, hy1 + 50, { s: 15, c: vc, w: 600 });
+    txt(`mean same ${(sumS / nS).toFixed(2)} · cross ${(sumD / nD).toFixed(2)}`, (hx0 + hx1) / 2, hy1 + 76, { s: 12, c: C.muted });
+  }
+});
+
+/* ---------- 4. re-uploading ---------- */
+let reupManual = false;
+function reup(x, L, th) {
+  const s = zeros(1);
+  const rot = l => { apply1(s, 0, RZ(th[3*l])); apply1(s, 0, RY(th[3*l+1])); apply1(s, 0, RZ(th[3*l+2])); };
+  rot(0); for (let l = 1; l <= L; l++) { apply1(s, 0, RX(x)); rot(l); }
+  return expZ(s, 0);
+}
+const TH = (() => { const r = rng(11); return [0, 1, 2].map(() => Array.from({ length: 21 }, () => ({ b: r() * TAU, p: r() * TAU, w: 0.25 + r() * 0.35 }))); })();
+const target = x => (Math.abs(x) < 1.1 ? 1 : -1);
+const FIT = (() => { const M = 2048, a = []; for (let k = 0; k <= 8; k++) { let s = 0; for (let m = 0; m < M; m++) { const x = -PI + TAU * (m + 0.5) / M; s += target(x) * Math.cos(k * x); } a.push((k === 0 ? 1 : 2) * s / M); } return a; })();
+scenes.push({
+  name: "Re-uploading",
+  stages: [
+    { cap: "Data re-uploading: the same data goes in again between trainable layers.", dur: 6, controls: ["nl"] },
+    { cap: "Each upload adds a higher frequency. Randomly set circuits (thin lines) get wigglier as the number of uploads L grows.", dur: 10, controls: ["nl"] },
+    { cap: "So the model can draw sharper decision shapes. Dashed: a target signal window. Solid: the best curve built from frequencies up to L.", dur: 10, controls: ["nl"] },
+  ],
+  draw(lt, st, T) {
+    const nlIn = document.getElementById("nl");
+    if (!reupManual && !reduced) nlIn.value = st === 0 ? Math.min(4, 1 + Math.floor(lt / 1.3)) : Math.min(6, 1 + Math.floor(lt / 1.5));
+    const L = +nlIn.value; document.getElementById("nl-out").textContent = L;
+    // circuit
+    const cy = st === 0 ? 200 : 70, bw = 46, gp = 14, n = 1 + 2 * L, total = n * bw + (n - 1) * gp, x0 = 480 - total / 2;
+    line(x0 - 50, cy, x0 + total + 50, cy, C.rule, 2);
+    txt("|0⟩", x0 - 66, cy, { s: 14, c: C.muted });
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * (bw + gp), isS = i % 2 === 1;
+      gateBox(x, cy - 20, bw, 40, isS ? "S(x)" : "W" + "₀₁₂₃₄₅₆"[i / 2], isS ? "feat" : "train");
+      if (isS && st === 0) { const xc = x + bw / 2; arrow(xc, cy + 110, xc, cy + 24, A("feat", 0.7), 1.4, 7); }
+    }
+    meter(x0 + total + 54, cy - 17);
+    if (st === 0) {
+      circ(480, cy + 140, 18, C.feat, C.panel, 2); txt("x", 480, cy + 141, { s: 15, c: C.panel, w: 600 });
+      for (let i = 1; i < n; i += 2) { const xc = x0 + i * (bw + gp) + bw / 2; line(480, cy + 122, xc, cy + 110, A("feat", 0.4), 1.2); }
+      txt("the same feature, " + L + (L === 1 ? " time" : " times"), 480, cy + 186, { s: 13, c: C.feat });
+      txt("frequencies available per feature:  −" + L + " … +" + L, 480, 470, { s: 14, c: C.q, w: 500 });
+      return;
+    }
+    const px0 = 70, px1 = 520, py0 = 150, py1 = 450, ym = (py0 + py1) / 2, ys = (py1 - py0) / 2 / 1.35;
+    rr(px0, py0, px1 - px0, py1 - py0, 4, null, C.rule, 1);
+    line(px0, ym, px1, ym, C.grid, 1);
+    txt("−π", px0, py1 + 16, { s: 12, c: C.muted }); txt("π", px1, py1 + 16, { s: 12, c: C.muted }); txt("feature x", (px0 + px1) / 2, py1 + 16, { s: 12, c: C.muted });
+    const M = 64, NS = 220; let spec = new Array(9).fill(0);
+    if (st === 1) {
+      for (let k = 2; k >= 0; k--) {
+        const th = TH[k].slice(0, 3 * (L + 1)).map(o => o.b + 1.1 * Math.sin(o.w * T + o.p));
+        ctx.beginPath();
+        for (let i = 0; i <= NS; i++) { const x = -PI + TAU * i / NS, f = reup(x, L, th), X = lerp(px0, px1, i / NS), Y = ym - f * ys; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        ctx.strokeStyle = k === 0 ? C.q : A("q", 0.3); ctx.lineWidth = k === 0 ? 2.8 : 1.4; ctx.stroke();
+        if (k === 0) {
+          for (let w = 0; w <= 8; w++) { let re = 0, im = 0; for (let m = 0; m < M; m++) { const x = TAU * m / M, f = reup(x, L, th); re += f * Math.cos(w * x); im -= f * Math.sin(w * x); } spec[w] = Math.hypot(re, im) / M; }
+        }
+      }
+      txt("model output f(x), random θ", px0, py0 - 16, { s: 12, c: C.muted, a: "left" });
+    } else {
+      ctx.beginPath();
+      for (let i = 0; i <= NS; i++) { const x = -PI + TAU * i / NS, X = lerp(px0, px1, i / NS), Y = ym - target(x) * ys; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath();
+      for (let i = 0; i <= NS; i++) { const x = -PI + TAU * i / NS; let f = FIT[0]; for (let k = 1; k <= L; k++) f += FIT[k] * Math.cos(k * x); const X = lerp(px0, px1, i / NS), Y = ym - f * ys; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+      ctx.strokeStyle = C.q; ctx.lineWidth = 3; ctx.stroke();
+      for (let k = 0; k <= 8; k++) spec[k] = k === 0 ? Math.abs(FIT[0]) : (k <= L ? Math.abs(FIT[k]) / 2 : 0);
+      txt("dashed: target window · solid: best fit up to L", px0, py0 - 16, { s: 12, c: C.muted, a: "left" });
+    }
+    const base = 450, sx = 740;
+    txt("frequency content", sx, py0 - 16, { s: 12, c: C.muted });
+    line(sx - 190, base, sx + 190, base, C.rule, 1.2);
+    const mx = Math.max(...spec, 0.2);
+    for (let w = -6; w <= 6; w++) {
+      const x = sx + w * 29, ok = Math.abs(w) <= L;
+      txt((w < 0 ? "−" : "") + Math.abs(w), x, base + 16, { s: 11, c: ok ? C.ink : C.muted });
+      if (ok) { const h = 250 * spec[Math.abs(w)] / mx; rr(x - 10, base - 255, 20, 255, 2, A("q", 0.06), null); ctx.fillStyle = C.q; ctx.fillRect(x - 10, base - h, 20, h); }
+      else cross(x, base - 12, 5, C.rule);
+    }
+    txt("ω", sx + 205, base + 16, { s: 13, c: C.muted });
+  }
+});
+
+/* ---------- 5. amplitude ---------- */
+const AMP = (() => { const r = rng(5), S = []; for (let i = 0; i < 26; i++) S.push([1.5 + 0.5 * gauss(r), 0.55 + 0.5 * gauss(r)]); return { S, B: S.map(([a, b]) => [-a, -b]) }; })();
+function qform2(M, x, y) { const n = x * x + y * y || 1e-9; return (M[0] * x * x + 2 * M[1] * x * y + M[2] * y * y) / n; }
+function scorePad(t, x, y) { const c = 1, n = x * x + y * y + c * c, a = 0.3 * Math.cos(2 * t), b = 0.3 * Math.sin(2 * t); return (a * (x * x - y * y) + 2 * b * x * y + 2 * c * x) / n; }
+scenes.push({
+  name: "Amplitude",
+  stages: [
+    { cap: "Amplitude encoding: the 12 numbers are normalised and padded to 16, then become the amplitudes of only 4 qubits.", dur: 8 },
+    { cap: "Normalising discards the event's overall size: x and 2x give the same state.", dur: 6 },
+    { cap: "Whatever the circuit learns, x and −x get the same score. Here background is the mirror image of signal, and no setting of the circuit can tell them apart.", dur: 9 },
+    { cap: "The fix: pad with a constant instead of zeros. That brings back the linear terms, and the two classes separate.", dur: 9 },
+  ],
+  draw(lt, st, T) {
+    const norm = Math.hypot(...FEAT);
+    if (st === 0) {
+      const pN = ease((lt - 1.4) / 1.4), pPad = ease((lt - 3.1) / 0.9), pFly = ease((lt - 4.3) / 2.0);
+      const base = 300, x0 = 40, bw = 16, gp = 5, sc = lerp(34, 150 / norm * 1.6, pN);
+      ctx.globalAlpha = 1 - pFly; line(34, base, x0 + 16 * (bw + gp), base, C.rule, 1.2); ctx.globalAlpha = 1;
+      const gx = 600, gy = 110, cs = 76, land = ease((pFly - 0.55) / 0.45);
+      for (let i = 0; i < 16; i++) {
+        const r = Math.floor(i / 4), c = i % 4, cx = gx + c * cs, cy = gy + r * cs, a = i < 12 ? FEAT[i] / norm : 0;
+        rr(cx + 3, cy + 3, cs - 6, cs - 6, 6, land > 0 ? `rgba(${a >= 0 ? RGB.q : RGB.f2},${land * Math.min(0.85, Math.abs(a) * 2.2)})` : null, C.rule, 1);
+        txt("|" + i.toString(2).padStart(4, "0") + "⟩", cx + cs / 2, cy + cs - 12, { s: 11, c: C.muted });
+      }
+      for (let i = 0; i < 16; i++) {
+        const v = i < 12 ? FEAT[i] : 0, xb = x0 + i * (bw + gp), r = Math.floor(i / 4), c = i % 4;
+        const tx = gx + c * cs + cs / 2 - bw / 2, ty = gy + r * cs + cs / 2 - 6;
+        const X = lerp(xb, tx, pFly), Y = lerp(base, ty, pFly);
+        if (i >= 12) { ctx.globalAlpha = pPad; rr(X, Y - 8, bw, 8, 2, null, C.muted, 1, [2, 2]); ctx.globalAlpha = 1; continue; }
+        const h = v * sc * lerp(1, 0.3, pFly), col = v >= 0 ? C.q : C.f2;
+        ctx.globalAlpha = 1 - land; ctx.fillStyle = pFly > 0.02 ? col : C.feat; ctx.fillRect(X, h > 0 ? Y - h : Y, bw, Math.abs(h)); ctx.globalAlpha = 1;
+        if (land > 0) { const a = v / norm; ctx.globalAlpha = land; txt((a >= 0 ? "+" : "−") + Math.abs(a).toFixed(2), gx + c * cs + cs / 2, gy + r * cs + cs / 2 - 4, { s: 14, c: C.ink, w: 500 }); ctx.globalAlpha = 1; }
+      }
+      txt(pN < 0.5 ? "12 features" : "divided by ‖x‖", 200, 410, { s: 13, c: pN < 0.5 ? C.feat : C.q, al: 1 - pFly });
+      if (pPad > 0) txt("+ 4 zeros", 300, 330, { s: 12, c: C.muted, al: pPad * (1 - pFly) });
+      txt("4 qubits = 16 amplitudes", gx + 2 * cs, gy + 4 * cs + 24, { s: 13, c: C.q, w: 500 });
+      txt("cost: ~14 CNOTs per event, a new circuit every event", gx + 2 * cs, gy + 4 * cs + 48, { s: 12, c: C.muted });
+      return;
+    }
+    if (st === 1) {
+      const p = ease((lt - 1.0) / 2.0);
+      [[1, 60, "event x", C.feat], [2, 280, "same event × 2", A("feat", 0.6)]].forEach(([k, x0, lab, col]) => {
+        const base = 260, bw = 12, gp = 3;
+        line(x0 - 4, base, x0 + 12 * (bw + gp), base, C.rule, 1);
+        FEAT.forEach((v, i) => { const h = v * 22 * lerp(k, 1 / norm * 4, p); ctx.fillStyle = p > 0.5 ? (v >= 0 ? C.q : C.f2) : col; ctx.fillRect(x0 + i * (bw + gp), h > 0 ? base - h : base, bw, Math.abs(h)); });
+        txt(lab, x0 + 90, 390, { s: 13, c: C.feat });
+        txt(p > 0.5 ? "after ÷ ‖x‖" : "", x0 + 90, 412, { s: 12, c: C.muted });
+      });
+      const al = ease((lt - 3.0) / 0.8);
+      txt("=", 245, 260, { s: 30, c: C.q, w: 600, al });
+      arrow(530, 260, 600, 260, A("q", al), 2, 10);
+      const gx = 640, gy = 140, cs = 60;
+      ctx.globalAlpha = al;
+      for (let i = 0; i < 16; i++) {
+        const r = Math.floor(i / 4), c = i % 4, v = i < 12 ? FEAT[i] / norm : 0;
+        const col = v >= 0 ? RGB.q : RGB.f2;
+        rr(gx + c * cs + 2, gy + r * cs + 2, cs - 4, cs - 4, 5, `rgba(${col},${Math.min(0.9, Math.abs(v) * 2.2)})`, C.rule, 1);
+      }
+      txt("one and the same state", gx + 2 * cs, gy + 4 * cs + 24, { s: 13, c: C.q, w: 500 });
+      ctx.globalAlpha = 1;
+      return;
+    }
+    // stages 2 and 3: 2-D toy, score = v̂ᵀ M v̂
+    const panels = st === 2 ? [[290, "zero padding"]] : [[220, "zero padding"], [690, "constant padding"]];
+    const sz = st === 2 ? 340 : 300, ext = 3.2;
+    const t = T * 0.35;
+    const Mz = [Math.cos(2 * t), Math.sin(2 * t), -Math.cos(2 * t)];
+    panels.forEach(([cx, lab], pi) => {
+      const x0 = cx - sz / 2, y0 = 95, fn = (u, v) => { const x = lerp(-ext, ext, u), y = lerp(-ext, ext, v); return pi === 0 ? qform2(Mz, x, y) : scorePad(t, x, y); };
+      heat(x0, y0, sz, sz, 72, fn);
+      rr(x0, y0, sz, sz, 0, null, C.rule, 1);
+      const X = x => x0 + (x + ext) / (2 * ext) * sz, Y = y => y0 + (ext - y) / (2 * ext) * sz;
+      line(X(-ext), Y(0), X(ext), Y(0), A("ink", 0.15), 1); line(X(0), Y(-ext), X(0), Y(ext), A("ink", 0.15), 1);
+      if (pi === 0) for (let i = 0; i < 26; i += 5) line(X(AMP.S[i][0]), Y(AMP.S[i][1]), X(AMP.B[i][0]), Y(AMP.B[i][1]), A("ink", 0.35), 1, [3, 4]);
+      AMP.S.forEach(([a, b]) => circ(X(a), Y(b), 5, C.sig, C.panel, 1.5));
+      AMP.B.forEach(([a, b]) => circ(X(a), Y(b), 5, C.bkg, C.panel, 1.5));
+      txt(lab, cx, 76, { s: 14, w: 500 });
+      txt(pi === 0 ? "(x₁, x₂, 0, 0) / ‖x‖" : "(x₁, x₂, c, 0) / norm", cx, y0 + sz + 18, { s: 12, c: C.muted });
+      // score strips
+      const sy = y0 + sz + 48, sw = sz;
+      txt("scores", x0 - 12, sy + 10, { s: 11, c: C.muted, a: "right" });
+      line(x0, sy, x0 + sw, sy, C.rule, 1); line(x0, sy + 20, x0 + sw, sy + 20, C.rule, 1);
+      const f = (a, b) => pi === 0 ? qform2(Mz, a, b) : scorePad(t, a, b);
+      AMP.S.forEach(([a, b]) => circ(x0 + (f(a, b) + 1) / 2 * sw, sy, 4, A("sig", 0.8)));
+      AMP.B.forEach(([a, b]) => circ(x0 + (f(a, b) + 1) / 2 * sw, sy + 20, 4, A("bkg", 0.8)));
+      txt("S", x0 + sw + 12, sy, { s: 11, c: C.sig }); txt("B", x0 + sw + 12, sy + 20, { s: 11, c: C.bkg });
+    });
+    if (st === 2) {
+      txt("trained circuit keeps changing,", 760, 200, { s: 13, c: C.muted });
+      txt("but S and B scores stay identical", 760, 222, { s: 13, c: C.f2, w: 500 });
+      txt("x and −x always share a colour", 760, 264, { s: 12, c: C.muted });
+    } else {
+      txt("signal-like", 455, 470, { s: 12, c: C.sig }); txt("background-like", 455, 490, { s: 12, c: C.bkg });
+    }
+  }
+});
+
+/* ---------- 6. compare ---------- */
+scenes.push({
+  name: "Compare",
+  stages: [
+    { cap: "Side by side: what each encoding costs in qubits and entangling gates, and what shapes it lets the model draw.", dur: 9 },
+    { cap: "The encoding is the alphabet; training writes with it. Choose the encoding to fit the question being asked.", dur: 8 },
+  ],
+  draw(lt, st, T) {
+    const rows = [
+      ["Angle", "Goal 2 · entanglement", 12, 0, "0", [1, 1, 1], "±1"],
+      ["Dense angle", "compact baseline", 4, 0, "0", [1, 1, 1], "±1"],
+      ["IQP / ZZ", "Goal 3 · kernels, tune c", 12, 264, "~260", [0.5, 0.8, 1, 1, 1, 0.8, 0.5], "+ pairs"],
+      ["Re-uploading", "Goal 1 · expressibility", 4, 0, "0*", [0.3, 0.5, 0.8, 1, 0.8, 0.5, 0.3], "±L"],
+      ["Amplitude", "baseline, constant pad", 4, 14, "~14", null, "x̂ᵀMx̂"],
+    ];
+    const hy = 62;
+    txt("encoding", 40, hy, { s: 12, c: C.muted, a: "left" });
+    txt("qubits for 12 features", 315, hy, { s: 12, c: C.muted });
+    txt("entangling gates in the encoding", 545, hy, { s: 12, c: C.muted });
+    txt("shapes it can draw", 810, hy, { s: 12, c: C.muted });
+    line(30, hy + 16, 930, hy + 16, C.rule, 1);
+    const L = v => v === 0 ? 0 : Math.log10(v + 1) / 3 * 200;
+    rows.forEach((r, i) => {
+      const a = st > 0 ? 1 : ease((lt - 0.4 - i * 0.7) / 0.7), y = 120 + i * 78;
+      if (a <= 0) return; ctx.globalAlpha = a;
+      txt(r[0], 40, y - 8, { f: "cond", s: 21, w: 600, a: "left" });
+      txt(r[1], 40, y + 16, { s: 11, c: C.muted, a: "left" });
+      for (let k = 0; k < 12; k++) circ(232 + k * 15, y, 5, k < r[2] ? C.q : null, k < r[2] ? null : C.rule, 1);
+      rr(445, y - 7, 200, 14, 3, A("muted", 0.1), null);
+      if (r[3] > 0) rr(445, y - 7, L(r[3]) * ease((lt - 0.6 - i * 0.7) / 0.8 + (st > 0 ? 1 : 0)), 14, 3, C.train, null);
+      txt(r[4], 445 + Math.max(L(r[3]), 0) + 10, y, { s: 13, a: "left", w: 500 });
+      const gx = 810, base = y + 18;
+      if (r[5]) {
+        const n = r[5].length, bwid = 12;
+        r[5].forEach((h, k) => { ctx.fillStyle = C.q; ctx.fillRect(gx - 60 + (k - (n - 1) / 2) * (bwid + 4) - bwid / 2 + 40, base - h * 34, bwid, h * 34); });
+        txt(r[6], gx + 70, y, { s: 12, c: C.muted, a: "left" });
+      } else {
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) { const u = k / 40 * TAU, X = gx - 50 + k * 2.6, Y = y + 2 - 14 * Math.cos(2 * u); k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+        ctx.strokeStyle = C.q; ctx.lineWidth = 2.5; ctx.stroke();
+        txt(r[6], gx + 70, y, { s: 13, c: C.muted, a: "left" });
+      }
+      ctx.globalAlpha = 1;
+    });
+    [1, 10, 100, 1000].forEach(v => { const x = 445 + Math.log10(v + 1) / 3 * 200; txt(String(v), x, 470, { s: 10, c: C.muted }); line(x, 456, x, 461, C.muted, 1); });
+    txt("* the entangling gates of re-uploading belong to the trainable layers", 480, 505, { s: 11, c: C.muted });
+    if (st === 1) {
+      const a = ease(lt / 1.2);
+      ctx.globalAlpha = a;
+      rr(140, 18, 680, 30, 15, A("q", 0.12), C.q, 1.2);
+      txt("encoding = which shapes exist   ·   training = how they are mixed", 480, 34, { s: 14, c: C.ink, w: 500 });
+      ctx.globalAlpha = 1;
+    }
+  }
+});
+
+/* ================================================================ player */
+const tabs = document.getElementById("tabs"), dots = document.getElementById("dots"), cap = document.getElementById("caption"), pos = document.getElementById("pos"), playBtn = document.getElementById("play");
+let si = 0, st = 0, t0 = performance.now(), playing = false;
+scenes.forEach((s, i) => {
+  const b = document.createElement("button"); b.className = "tab"; b.type = "button"; b.role = "tab"; b.id = "tab-" + i; b.textContent = s.name;
+  b.addEventListener("click", () => go(i, 0)); tabs.appendChild(b);
+});
+function go(i, j) {
+  if (i !== si) { iqpManual = false; reupManual = false; angleHist.length = 0; }
+  si = (i + scenes.length) % scenes.length; st = j; t0 = performance.now();
+  if (si === 1 && st === 4) angleHist.length = 0;
+  ui();
+}
+function next() { if (st < scenes[si].stages.length - 1) go(si, st + 1); else go(si + 1, 0); }
+function prev() { if (st > 0) go(si, st - 1); else { const k = (si - 1 + scenes.length) % scenes.length; go(k, scenes[k].stages.length - 1); } }
+function ui() {
+  const sc = scenes[si], stg = sc.stages[st];
+  [...tabs.children].forEach((b, i) => b.setAttribute("aria-selected", String(i === si)));
+  tabs.children[si].scrollIntoView({ block: "nearest", inline: "nearest" });
+  cap.textContent = stg.cap;
+  dots.innerHTML = "";
+  sc.stages.forEach((_, j) => { const d = document.createElement("button"); d.className = "dot"; d.type = "button"; d.setAttribute("aria-label", "Step " + (j + 1)); if (j === st) d.setAttribute("aria-current", "true"); d.addEventListener("click", () => go(si, j)); dots.appendChild(d); });
+  pos.textContent = `${sc.name} · step ${st + 1} of ${sc.stages.length}`;
+  const ctl = stg.controls || [];
+  ["bw", "nq", "nl"].forEach(k => document.getElementById("ctl-" + k).hidden = !ctl.includes(k));
+  playBtn.textContent = playing ? "Pause tour" : "Play tour";
+}
+document.getElementById("next").addEventListener("click", next);
+document.getElementById("prev").addEventListener("click", prev);
+playBtn.addEventListener("click", () => { playing = !playing; if (playing) t0 = performance.now(); ui(); });
+document.getElementById("bw").addEventListener("input", () => { iqpManual = true; });
+document.getElementById("nq").addEventListener("input", () => { iqpManual = true; });
+document.getElementById("nl").addEventListener("input", () => { reupManual = true; });
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight") { next(); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { prev(); e.preventDefault(); }
+});
+
+function frame(now) {
+  const lt = reduced ? 30 : (now - t0) / 1000, T = reduced ? 2 : now / 1000;
+  const stg = scenes[si].stages[st];
+  if (playing && lt > stg.dur) next();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.panel; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore();
+  try { scenes[si].draw(lt, st, T); } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+resize(); ui(); requestAnimationFrame(frame);
+})();
+</script>
